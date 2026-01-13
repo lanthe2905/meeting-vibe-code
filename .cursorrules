@@ -1,0 +1,378 @@
+# Domain-Driven Design (DDD) Rules for AdonisJS
+
+## Architecture Overview
+
+This project follows Domain-Driven Design (DDD) principles with AdonisJS v6. The codebase is organized into clear layers with strict separation of concerns.
+
+## Directory Structure
+
+```
+apps/api/
+├── app/
+│   ├── domain/              # Domain Layer (Core Business Logic)
+│   │   ├── entities/         # Domain Entities (Rich Domain Models)
+│   │   ├── value-objects/    # Value Objects (Immutable, No Identity)
+│   │   ├── repositories/     # Repository Interfaces (Domain Contracts)
+│   │   ├── services/         # Domain Services (Business Logic)
+│   │   └── events/           # Domain Events
+│   │
+│   ├── application/          # Application Layer (Use Cases)
+│   │   ├── use-cases/        # Application Use Cases
+│   │   ├── dto/              # Data Transfer Objects
+│   │   └── mappers/          # Entity/DTO Mappers
+│   │
+│   ├── infrastructure/       # Infrastructure Layer (Technical Details)
+│   │   ├── repositories/     # Repository Implementations
+│   │   ├── external/         # External Services (APIs, Email, etc.)
+│   │   └── persistence/      # Database-specific code
+│   │
+│   ├── presentation/         # Presentation Layer (HTTP/API)
+│   │   ├── controllers/      # HTTP Controllers
+│   │   ├── validators/       # Request Validators (VineJS)
+│   │   └── transformers/     # Response Transformers
+│   │
+│   ├── models/               # Lucid ORM Models (Infrastructure concern)
+│   ├── middleware/           # HTTP Middleware
+│   └── exceptions/           # Exception Handlers
+│
+└── start/
+    └── routes.ts             # Route Definitions
+```
+
+## Layer Rules
+
+### 1. Domain Layer (`app/domain/`)
+
+**Purpose**: Core business logic, independent of frameworks and infrastructure.
+
+**Rules**:
+- **Entities** (`domain/entities/`):
+  - Rich domain models with business logic
+  - No framework dependencies (no Lucid imports)
+  - Contain business invariants and validation
+  - Example: `User.ts`, `Meeting.ts`, `Order.ts`
+  - Must have a unique identity (ID)
+  - Can contain business methods
+
+- **Value Objects** (`domain/value-objects/`):
+  - Immutable objects with no identity
+  - Examples: `Email.ts`, `Money.ts`, `Address.ts`
+  - Must be immutable (no setters)
+  - Equality based on value, not identity
+
+- **Repository Interfaces** (`domain/repositories/`):
+  - Define contracts for data access
+  - Use TypeScript interfaces
+  - Example: `IUserRepository.ts`, `IMeetingRepository.ts`
+  - Methods return Domain Entities, not ORM Models
+  - No implementation details
+
+- **Domain Services** (`domain/services/`):
+  - Business logic that doesn't belong to a single entity
+  - Stateless services
+  - Example: `MeetingSchedulingService.ts`, `PricingService.ts`
+
+- **Domain Events** (`domain/events/`):
+  - Represent something that happened in the domain
+  - Immutable
+  - Example: `UserRegistered.ts`, `MeetingCreated.ts`
+
+**DO NOT**:
+- Import from `@adonisjs/lucid` or any framework
+- Import from `app/infrastructure` or `app/presentation`
+- Depend on external libraries (except utilities like `luxon` for dates)
+
+**DO**:
+- Keep pure business logic
+- Use TypeScript types/interfaces
+- Make entities rich with behavior
+
+### 2. Application Layer (`app/application/`)
+
+**Purpose**: Orchestrate domain objects to perform application tasks.
+
+**Rules**:
+- **Use Cases** (`application/use-cases/`):
+  - One use case per file
+  - Named with verb: `CreateUserUseCase.ts`, `ScheduleMeetingUseCase.ts`
+  - Inject repository interfaces (not implementations)
+  - Return DTOs, not entities
+  - Handle application-level concerns (transactions, events)
+
+- **DTOs** (`application/dto/`):
+  - Plain data structures for input/output
+  - No business logic
+  - Example: `CreateUserDto.ts`, `UserResponseDto.ts`
+
+- **Mappers** (`application/mappers/`):
+  - Convert between Entities and DTOs
+  - Convert between ORM Models and Entities
+  - Example: `UserMapper.ts`
+
+**DO NOT**:
+- Import from `app/presentation` or `app/infrastructure`
+- Contain business logic (that belongs in domain)
+
+**DO**:
+- Orchestrate domain objects
+- Handle application workflows
+- Use dependency injection
+
+### 3. Infrastructure Layer (`app/infrastructure/`)
+
+**Purpose**: Implement technical details and external integrations.
+
+**Rules**:
+- **Repository Implementations** (`infrastructure/repositories/`):
+  - Implement domain repository interfaces
+  - Use Lucid ORM Models
+  - Convert between Models and Entities
+  - Example: `LucidUserRepository.ts` implements `IUserRepository`
+
+- **External Services** (`infrastructure/external/`):
+  - Third-party API clients
+  - Email services
+  - Payment gateways
+  - Example: `EmailService.ts`, `PaymentGateway.ts`
+
+**DO**:
+- Implement domain interfaces
+- Handle technical concerns (database, HTTP, file system)
+- Use AdonisJS services and packages
+
+### 4. Presentation Layer (`app/presentation/`)
+
+**Purpose**: Handle HTTP requests and responses.
+
+**Rules**:
+- **Controllers** (`presentation/controllers/`):
+  - Thin controllers, delegate to use cases
+  - Handle HTTP concerns (request/response)
+  - Use validators for input validation
+  - Return transformed responses
+  - Example: `UsersController.ts`, `MeetingsController.ts`
+
+- **Validators** (`presentation/validators/`):
+  - Use VineJS for request validation
+  - Example: `CreateUserValidator.ts`
+
+- **Transformers** (`presentation/transformers/`):
+  - Transform DTOs to API responses
+  - Handle serialization
+  - Example: `UserTransformer.ts`
+
+**DO NOT**:
+- Contain business logic
+- Directly access repositories or models
+- Import from `app/domain` (use application layer)
+
+**DO**:
+- Keep controllers thin
+- Validate input
+- Transform output
+- Handle HTTP status codes
+
+## Dependency Rules
+
+### Dependency Flow (Strict):
+```
+Presentation → Application → Domain
+Infrastructure → Domain (implements interfaces)
+```
+
+**NEVER**:
+- Domain → Application/Infrastructure/Presentation
+- Application → Presentation/Infrastructure (except for interfaces)
+- Presentation → Domain/Infrastructure (except through Application)
+
+## Code Generation Rules
+
+When creating new features, follow this order:
+
+1. **Domain Layer First**:
+   - Create Entity
+   - Create Value Objects (if needed)
+   - Create Repository Interface
+   - Create Domain Events (if needed)
+
+2. **Application Layer**:
+   - Create DTOs
+   - Create Use Case
+   - Create Mapper
+
+3. **Infrastructure Layer**:
+   - Create Lucid Model (if needed)
+   - Create Repository Implementation
+   - Create Migration
+
+4. **Presentation Layer**:
+   - Create Validator
+   - Create Controller
+   - Create Transformer
+   - Add Routes
+
+## Naming Conventions
+
+### Files:
+- **Entities**: PascalCase, singular (`User.ts`, `Meeting.ts`)
+- **Value Objects**: PascalCase, descriptive (`Email.ts`, `Money.ts`)
+- **Repositories**: `I{Entity}Repository.ts` for interfaces, `Lucid{Entity}Repository.ts` for implementations
+- **Use Cases**: `{Verb}{Entity}UseCase.ts` (`CreateUserUseCase.ts`)
+- **DTOs**: `{Action}{Entity}Dto.ts` (`CreateUserDto.ts`, `UserResponseDto.ts`)
+- **Controllers**: `{Entity}Controller.ts` (`UsersController.ts`)
+- **Validators**: `{Action}{Entity}Validator.ts` (`CreateUserValidator.ts`)
+
+### Classes:
+- Match file names
+- Use PascalCase
+- Be descriptive
+
+### Methods:
+- Use camelCase
+- Use verbs for actions: `create`, `update`, `delete`, `find`, `schedule`
+- Be clear about intent
+
+## AdonisJS Specific Rules
+
+### Dependency Injection:
+- Use AdonisJS container for dependency injection
+- Register repositories in service providers
+- Inject interfaces, not implementations
+
+### Validation:
+- Always use VineJS validators in controllers
+- Validate at the presentation layer
+- Domain entities validate business rules
+
+### Error Handling:
+- Use domain exceptions for business errors
+- Use HTTP exceptions for presentation layer
+- Map domain exceptions to HTTP status codes in controllers
+
+### Database:
+- Use Lucid ORM models only in infrastructure layer
+- Keep migrations in `database/migrations/`
+- Models should be simple data containers (anemic models are OK for infrastructure)
+
+### Routes:
+- Keep routes in `start/routes.ts`
+- Group by resource/domain
+- Use resourceful routes when possible
+- Apply middleware at route level
+
+## Example: Creating a Meeting Feature
+
+### 1. Domain Layer
+```typescript
+// app/domain/entities/Meeting.ts
+export class Meeting {
+  constructor(
+    public readonly id: string,
+    public readonly title: string,
+    public readonly startTime: DateTime,
+    public readonly endTime: DateTime,
+    // ... other properties
+  ) {
+    this.validate()
+  }
+
+  private validate() {
+    if (this.startTime >= this.endTime) {
+      throw new DomainException('Start time must be before end time')
+    }
+  }
+}
+
+// app/domain/repositories/IMeetingRepository.ts
+export interface IMeetingRepository {
+  findById(id: string): Promise<Meeting | null>
+  save(meeting: Meeting): Promise<void>
+  findByDateRange(start: DateTime, end: DateTime): Promise<Meeting[]>
+}
+```
+
+### 2. Application Layer
+```typescript
+// app/application/dto/CreateMeetingDto.ts
+export interface CreateMeetingDto {
+  title: string
+  startTime: string
+  endTime: string
+}
+
+// app/application/use-cases/CreateMeetingUseCase.ts
+export class CreateMeetingUseCase {
+  constructor(private meetingRepository: IMeetingRepository) {}
+
+  async execute(dto: CreateMeetingDto): Promise<MeetingResponseDto> {
+    const meeting = new Meeting(
+      generateId(),
+      dto.title,
+      DateTime.fromISO(dto.startTime),
+      DateTime.fromISO(dto.endTime)
+    )
+    
+    await this.meetingRepository.save(meeting)
+    return MeetingMapper.toDto(meeting)
+  }
+}
+```
+
+### 3. Infrastructure Layer
+```typescript
+// app/infrastructure/repositories/LucidMeetingRepository.ts
+export class LucidMeetingRepository implements IMeetingRepository {
+  async findById(id: string): Promise<Meeting | null> {
+    const model = await MeetingModel.find(id)
+    return model ? MeetingMapper.toEntity(model) : null
+  }
+
+  async save(meeting: Meeting): Promise<void> {
+    // Convert entity to model and save
+  }
+}
+```
+
+### 4. Presentation Layer
+```typescript
+// app/presentation/controllers/MeetingsController.ts
+export default class MeetingsController {
+  async store({ request, response }: HttpContext) {
+    const data = await request.validateUsing(CreateMeetingValidator)
+    const useCase = new CreateMeetingUseCase(/* inject repository */)
+    const result = await useCase.execute(data)
+    return response.created(result)
+  }
+}
+```
+
+## Testing Rules
+
+- **Unit Tests**: Test domain entities and value objects in isolation
+- **Integration Tests**: Test use cases with real repository implementations
+- **E2E Tests**: Test controllers and routes
+
+## Constants
+
+- Use shared constants from `@repo/constants` package
+- Import `API_ENDPOINTS`, `HTTP_STATUS`, `ERROR_CODES`, `ERROR_MESSAGES`
+- Keep domain-specific constants in domain layer
+
+## Code Quality
+
+- Always use TypeScript strict mode
+- Prefer composition over inheritance
+- Keep functions small and focused
+- Use meaningful variable names
+- Add JSDoc comments for public APIs
+- Follow SOLID principles
+- Apply DRY (Don't Repeat Yourself) but don't over-abstract
+
+## When to Break Rules
+
+Only break these rules when:
+1. AdonisJS framework requirements demand it
+2. Performance optimization requires it (document why)
+3. Third-party library constraints (document why)
+
+Always document exceptions with comments explaining the reason.
